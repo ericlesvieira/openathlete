@@ -1,5 +1,7 @@
 # OpenAthlete
 
+> **Fork ericlesvieira/openathlete:** this instance runs on a private VPS managed by AI agents. Before any server, container, database or deploy work, read and follow @VPS.md (deploy with `scripts/deploy-vps.sh`).
+
 Open-source (AGPL-3.0) training platform for endurance athletes and coaches: planning, device sync (Strava, Garmin, Polar, Suunto, Coros), training load, AI coaching.
 
 Two deployments, both first-class:
