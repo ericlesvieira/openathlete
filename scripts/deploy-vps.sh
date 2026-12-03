@@ -30,12 +30,13 @@ if [ "$(git rev-parse --abbrev-ref HEAD)" = "$BRANCH" ]; then
   ahead=$(git rev-list --count "origin/$BRANCH..HEAD")
   [ "$ahead" -eq 0 ] || die "$ahead commit(s) locais não enviados. Faça: git push"
 fi
-COMMIT=$(git rev-parse --short "origin/$BRANCH")
+SHA=$(git rev-parse "origin/$BRANCH")
+COMMIT=${SHA:0:8}
 echo "Commit a implantar: $COMMIT ($(git log -1 --format=%s "origin/$BRANCH"))"
 
 # 2-4. Update, build and restart on the VPS.
 say "Atualizando, compilando e reiniciando na VPS ($VPS_HOST)"
-ssh "$VPS_HOST" "BRANCH='$BRANCH' bash -s" <<EOF
+ssh "$VPS_HOST" "BRANCH='$BRANCH' SHA='$SHA' bash -s" <<EOF
 set -euo pipefail
 cd $VPS_DIR
 dc() { docker compose -f docker-compose.yml -f docker-compose.build.yml "\$@"; }
@@ -49,8 +50,16 @@ if dc ps --status running --services | grep -qx postgres; then
   ls -1t ~/openathlete-backups/pre-deploy-*.sql.gz | tail -n +16 | xargs -r rm -f   # keeps the last 15
 fi
 
-git fetch -q origin "\$BRANCH"
-git checkout -q -B "\$BRANCH" "origin/\$BRANCH"
+# Deploy the exact commit checked here: right after a push, GitHub can
+# still serve the previous one for a few seconds, so retry until it shows.
+for i in 1 2 3 4 5 6; do
+  git fetch -q origin "\$BRANCH"
+  git cat-file -e "\$SHA^{commit}" 2>/dev/null && break
+  [ \$i -lt 6 ] || { echo "Commit \$SHA não chegou à VPS" >&2; exit 1; }
+  sleep 5
+done
+git checkout -q -B "\$BRANCH" "\$SHA"
+git branch -q -u "origin/\$BRANCH"
 echo "VPS agora em: \$(git log -1 --format='%h %s')"
 dc up -d --build --wait --wait-timeout 300
 docker image prune -f >/dev/null
