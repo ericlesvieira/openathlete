@@ -45,7 +45,7 @@ dc() { docker compose -f docker-compose.yml -f docker-compose.build.yml "\$@"; }
 if dc ps --status running --services | grep -qx postgres; then
   mkdir -p ~/openathlete-backups
   f=~/openathlete-backups/pre-deploy-\$(date +%Y%m%d-%H%M%S).sql.gz
-  dc exec -T postgres pg_dump -U openathlete -d openathlete --clean --if-exists | gzip > "\$f"
+  dc exec -T postgres pg_dump -U openathlete -d openathlete --clean --if-exists </dev/null | gzip > "\$f"
   echo "Backup do banco: \$f (\$(du -h "\$f" | cut -f1))"
   ls -1t ~/openathlete-backups/pre-deploy-*.sql.gz | tail -n +16 | xargs -r rm -f   # keeps the last 15
 fi
@@ -71,6 +71,8 @@ say "Verificando $APP_URL"
 web=$(curl -s -o /dev/null -w '%{http_code}' "$APP_URL/" || true)
 api=$(curl -s "$APP_URL/api/health" || true)
 echo "Web: HTTP $web | API: $api"
+deployed=$(ssh "$VPS_HOST" "git -C $VPS_DIR rev-parse HEAD")
+[ "$deployed" = "$SHA" ] || die "a VPS está em ${deployed:0:8}, não em $COMMIT"
 [ "$web" = "200" ] && echo "$api" | grep -q '"status":"ok"' || die "o app não respondeu como esperado. Veja: ssh $VPS_HOST 'cd $VPS_DIR && docker compose logs --tail 100 api web'"
 
 say "Deploy de $BRANCH ($COMMIT) concluído: $APP_URL"
